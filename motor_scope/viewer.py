@@ -48,6 +48,8 @@ MB_RESULT_ADDR = 6
 RES_PENDING, RES_OK, RES_NG, RES_ABORT, RES_NOJUDGE = 0, 1, 2, 3, 4
 RES_CODE = {"OK": RES_OK, "NG": RES_NG, "중단": RES_ABORT}       # anything else -> RES_NOJUDGE
 
+WAVE_H, FFT_H = 430, 575    # plot heights (px) when embedded in app.py
+
 UI_STATE = ROOT / "settings" / "viewer_ui.json"   # last waveform display window, kept across restarts
 
 DATA = ROOT / "data"        # auto inspection: data/YYYY-MM-DD.csv + data/YYYY-MM-DD/*.npz
@@ -596,7 +598,17 @@ class Main(QtWidgets.QMainWindow):
         lay.addWidget(grp)
 
         central = QtWidgets.QSplitter()
-        central.addWidget(plots)
+        if status_bar is None:
+            central.addWidget(plots)
+        else:                                          # fixed heights, blank space below
+            plots.setFixedHeight(WAVE_H + FFT_H + plots.handleWidth())
+            plots.setSizes([WAVE_H, FFT_H])
+            left = QtWidgets.QWidget()
+            left_lay = QtWidgets.QVBoxLayout(left)
+            left_lay.setContentsMargins(0, 0, 0, 0)
+            left_lay.addWidget(plots)
+            left_lay.addStretch(1)
+            central.addWidget(left)
         if status_bar is None:
             side_scroll = QtWidgets.QScrollArea()      # side panel scrolls on small screens
             side_scroll.setWidget(side)
@@ -799,11 +811,20 @@ class Main(QtWidgets.QMainWindow):
         when = r["acq_wall"]
         verdict = r["judge"]["verdict"] if r.get("judge") else "-"
         folder = DATA / when.strftime("%Y-%m-%d")
-        folder.mkdir(parents=True, exist_ok=True)
         fn = folder / f"{self.ch}_{when.strftime('%Y%m%d_%H%M%S_%f')[:-3]}_{verdict}.npz"
-        self._save_npz(r, fn)
+        rel = str(fn.relative_to(DATA))
         note = "; ".join(r["judge"]["reasons"]) if r.get("judge") else "판정 꺼짐"
-        self._log(when, r["t_on_wall"], verdict, r, fn=str(fn.relative_to(DATA)), note=note,
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            self._save_npz(r, fn)
+        except OSError as e:                 # e.g. disk full: the inspection itself must go on
+            rel, note = "", "; ".join(filter(None, [note, "파형 저장 실패"]))
+            self.statusBar().showMessage(f"파형 저장 실패 (검사는 계속됨): {e}")
+            try:
+                fn.unlink(missing_ok=True)   # half-written file
+            except OSError:
+                pass
+        self._log(when, r["t_on_wall"], verdict, r, fn=rel, note=note,
                   on_ms=f"{r['on_to_acq_ms']:.0f}")
 
     def on_aborted(self, d):

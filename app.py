@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -22,6 +23,7 @@ from PySide6 import QtCore, QtGui, QtWidgets                 # noqa: E402
 import viewer                                                # noqa: E402
 from press_core import LASER_PORT, MODBUS_PORT               # noqa: E402
 from press_panel import PressPanel                           # noqa: E402
+from wave_archive import DEST, WaveArchiver                  # noqa: E402
 
 TITLE = "프레스 + 모터검사 통합 프로그램"
 PRESS_HEIGHT = 420           # 압입력 영역 높이 (px)
@@ -43,6 +45,30 @@ class PagePlot(pg.PlotWidget):
             ev.accept()
 
 
+class AlarmBar(QtWidgets.QFrame):
+    """창 맨 아래에 고정되는 오류 창 (스크롤해도 보인다). 오류가 없으면 숨는다."""
+    alarm = QtCore.Signal(str)           # 다른 스레드 -> 화면
+    retry = QtCore.Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet("AlarmBar { background: #d62728; }"
+                           "QLabel { color: white; font-size: 16px; font-weight: bold; }")
+        self.lbl = QtWidgets.QLabel()
+        self.lbl.setWordWrap(True)
+        self.btn = QtWidgets.QPushButton("다시 시도")
+        self.btn.clicked.connect(self.retry)
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.addWidget(self.lbl, 1)
+        lay.addWidget(self.btn)
+        self.hide()
+        self.alarm.connect(self.show_alarm)
+
+    def show_alarm(self, msg):
+        self.lbl.setText(f"⚠ {msg}\n발생: {datetime.now():%Y-%m-%d %H:%M:%S}" if msg else "")
+        self.setVisible(bool(msg))
+
+
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self, a):
         super().__init__()
@@ -59,6 +85,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.motor = viewer.Main(a.ip, a.ch, status_bar=self.statusBar(), plot_cls=PagePlot)
         self.motor.setWindowFlags(QtCore.Qt.Widget)          # 별도 창이 아니라 이 화면의 일부
+        self.motor.chk_auto.setChecked(True)                 # 기본은 자동 모드 (▶ 시작을 눌러야 검사 시작)
 
         page = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(page)
@@ -67,9 +94,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self.scroll = QtWidgets.QScrollArea()
         self.scroll.setWidget(page)
         self.scroll.setWidgetResizable(True)
-        self.setCentralWidget(self.scroll)
+
+        self.alarm = AlarmBar()
+        body = QtWidgets.QWidget()
+        blay = QtWidgets.QVBoxLayout(body)
+        blay.setContentsMargins(0, 0, 0, 0)
+        blay.setSpacing(0)
+        blay.addWidget(self.scroll, 1)
+        blay.addWidget(self.alarm)
+        self.setCentralWidget(body)
+
+        self.archiver = None
+        if a.archive_dir:
+            self.archiver = WaveArchiver(viewer.DATA, a.archive_dir, self.alarm.alarm.emit)
+            self.alarm.retry.connect(self.archiver.check_now)
+            self.archiver.start()
 
     def closeEvent(self, ev):
+        if self.archiver:
+            self.archiver.stop()
         self.motor.shutdown()
         self.press.core.stop()
         ev.accept()
@@ -117,13 +160,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ip", default="192.168.1.51", help="오실로스코프 IP")
     ap.add_argument("--ch", default="C4")
-    ap.add_argument("--auto", action="store_true", help="모터 자동 검사 모드로 바로 시작")
+    ap.add_argument("--auto", action="store_true", help="▶ 시작을 누르지 않아도 모터 자동 검사를 바로 시작")
     ap.add_argument("--data-dir", type=Path, help="시험용: 두 프로그램의 데이터를 이 폴더에 저장")
+    ap.add_argument("--archive-dir", help="지난 날짜의 파형을 옮길 폴더 (기본: wave_archive.py 의 DEST)")
     a = ap.parse_args()
     a.press_data = ROOT / "press_server" / "data"
     if a.data_dir:
         a.press_data = a.data_dir.resolve() / "press"
         viewer.DATA = a.data_dir.resolve() / "motor"
+    elif a.archive_dir is None:          # 시험용 데이터는 공유 폴더로 옮기지 않는다
+        a.archive_dir = DEST
 
     app = QtWidgets.QApplication(sys.argv)
     lock = QtCore.QLockFile(QtCore.QDir.temp().filePath("press_motor_inspection.lock"))
@@ -140,7 +186,6 @@ def main():
     w = MainWindow(a)
     w.showMaximized()
     if a.auto:
-        w.motor.chk_auto.setChecked(True)
         QtCore.QTimer.singleShot(200, w.motor.start)
     log.info("시작")
     code = app.exec()

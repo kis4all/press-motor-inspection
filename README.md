@@ -13,8 +13,9 @@
 
 | 옵션 | 내용 |
 |---|---|
-| `run.bat --auto` | 모터 자동 검사 모드로 바로 시작 |
-| `run.bat --data-dir 폴더` | 시험용: 측정 데이터를 다른 폴더에 저장 |
+| `run.bat --auto` | `▶ 시작`을 누르지 않아도 모터 자동 검사를 바로 시작 (자동 모드 체크는 기본값) |
+| `run.bat --data-dir 폴더` | 시험용: 측정 데이터를 다른 폴더에 저장 (공유 폴더로 옮기지 않음) |
+| `run.bat --archive-dir 폴더` | 파형을 옮길 공유 폴더 변경 |
 
 오류와 접속 기록은 `logs\app.log`에 남습니다.
 
@@ -36,6 +37,7 @@ py -3.13 -m venv .venv
 | `press_server\press_panel.py` | 압입력 화면 |
 | `press_server\test_press_core.py` | 장비 없이 하는 시험 |
 | `motor_scope\viewer.py` | 모터 전류 파형 수집, 화면, 자동 검사 |
+| `motor_scope\wave_archive.py` | 지난 날짜의 파형을 공유 폴더로 옮김. 시험은 `test_wave_archive.py` |
 | `motor_scope\judge.py` | OK/NG 판정. 기준은 `judge_config.json`, 설명은 `README_판정.txt` |
 | `motor_scope\settings\` | 오실로스코프 원래 설정 백업 |
 | `motor_scope\analysis\` | 저장된 측정 데이터 분석 스크립트 |
@@ -72,3 +74,12 @@ Modbus 번지 (0부터 셈):
 
 `press_server\data\`(날짜별 엑셀), `motor_scope\data\`(날짜별 CSV와 파형), `motor_scope\captures\`에 저장됩니다.
 Git에는 올라가지 않으므로 따로 백업하세요.
+
+### 파형 자동 이동
+
+날짜가 바뀌면 전날까지의 자동 검사 파형(`.npz`)을 `Z:\검단공장\27_오운식\data\square-motor\날짜\`로 옮깁니다.
+
+- 복사본이 원본과 같은지 확인한 뒤에만 이 PC의 파형을 지웁니다. CSV와 `captures\`는 이 PC에 그대로 둡니다.
+- 1분마다 폴더 접근을 확인하고, 안 되면 창 맨 아래에 빨간 오류 창을 띄웁니다. 복구되면 자동으로 사라지고 밀린 파형을 옮깁니다.
+- 폴더에 접근할 수 없어도 압입력 측정과 파형 검사는 계속됩니다. 이 PC의 디스크가 가득 차면 파형만 저장되지 않고, CSV의 비고에 `파형 저장 실패`로 남습니다.
+- 프로그램이 꺼져 있었으면 다음에 실행할 때 옮깁니다.
