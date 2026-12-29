@@ -1,0 +1,92 @@
+﻿{
+  "_설명": "OK/NG 판정 기준. min/max 를 null 로 두면 그 방향은 검사 안 함. enabled=false 면 항목 계산만 하고 판정에서 제외(참고 표시). 이 파일을 지우면 기본값으로 다시 만들어짐.",
+  "enabled": true,
+  "motor": {
+    "rated_voltage_V": 12.0,
+    "commutator_segments": 10,
+    "ripple_per_rev": null,
+    "_ripple_per_rev": "1회전당 리플 수. null 이면 자동(편수 짝수=편수, 홀수=2x편수)"
+  },
+  "invalid": {
+    "_설명": "측정 조건 이상. true 면 해당 조건일 때 NG 로 판정",
+    "clipped": true,
+    "force_trigger": true,
+    "require_unit": "A"
+  },
+  "window_ms": null,
+  "_window_ms": "판정에 쓸 시간 구간 [시작, 끝] (ms, 트리거=0). null 이면 수집 구간 전체. 기동 돌입 구간은 빼야 함. 예: [-40, 40]",
+  "analysis": {
+    "analysis_fs": 500000,
+    "_analysis_fs": "판정 계산 전에 블록 평균으로 낮출 샘플링(S/s). 리플(~1 kHz) 분석엔 충분, 속도 향상용",
+    "min_ripple_snr": 6.0,
+    "_min_ripple_snr": "리플 피크가 탐색 대역 잡음(중앙값)의 이 배수 미만이면 '회전 검출 불가'",
+    "speed_search_margin": 0.3,
+    "_speed_search_margin": "리플 주파수 탐색 범위 = 회전수 기준 x (1-margin ~ 1+margin)",
+    "smooth_div": 20,
+    "_smooth_div": "리플 1주기를 몇 등분한 길이로 이동평균(고주파 노이즈 제거)할지",
+    "missing_ratio": 0.3,
+    "_missing_ratio": "주기별 리플 P-P 가 중앙값의 이 비율 미만이면 누락 펄스로 셈",
+    "spike_sigma": 8.0,
+    "_spike_sigma": "노이즈(원신호-평활신호)가 이 배수 x 표준편차(MAD) 를 넘으면 스파이크",
+    "spike_min_ripple_frac": 0.5,
+    "_spike_min_ripple_frac": "스파이크 크기는 리플 P-P(중앙값)의 이 비율 이상이어야 함"
+  },
+  "items": {
+    "mean_current": {
+      "enabled": true,
+      "label": "평균 전류",
+      "unit": "A",
+      "min": null,
+      "max": 4.0,
+      "fmt": ".3f"
+    },
+    "speed": {
+      "enabled": true,
+      "label": "회전수",
+      "unit": "rpm",
+      "min": 5000,
+      "max": 8000,
+      "fmt": ".0f"
+    },
+    "ripple_ratio": {
+      "enabled": false,
+      "label": "리플률",
+      "unit": "%",
+      "min": null,
+      "max": 25.0,
+      "fmt": ".1f"
+    },
+    "ripple_cv": {
+      "enabled": true,
+      "label": "리플 균일도(CV)",
+      "unit": "%",
+      "min": null,
+      "max": 15.0,
+      "fmt": ".1f"
+    },
+    "missing_pulses": {
+      "enabled": true,
+      "label": "누락 펄스",
+      "unit": "개",
+      "min": null,
+      "max": 0,
+      "fmt": ".0f"
+    },
+    "rot_ratio": {
+      "enabled": false,
+      "label": "회전주파수 성분비",
+      "unit": "%",
+      "min": null,
+      "max": 30.0,
+      "fmt": ".1f"
+    },
+    "spikes": {
+      "enabled": false,
+      "label": "스파이크",
+      "unit": "개",
+      "min": null,
+      "max": 3,
+      "fmt": ".0f"
+    }
+  }
+}

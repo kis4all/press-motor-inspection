@@ -1,0 +1,16 @@
+{
+  "saved": "2026-12-10T18:08:15",
+  "idn": "LECROY,WRHRO64ZI,WR6ZIMASTER,8.4.1",
+  "keys": {
+    "vdiv": "5",
+    "offset": "0",
+    "coupling": "A1M",
+    "tdiv": "2E-3",
+    "tdelay": "0E-3",
+    "trig_sel": "EDGE,SR,C4,HT,OFF",
+    "trig_lvl": "800E-3 V",
+    "trig_slope": "POS",
+    "msize": "2.5E+6",
+    "trig_mode": "NORM"
+  }
+}

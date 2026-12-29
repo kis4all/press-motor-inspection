@@ -1,0 +1,31 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+build/
+dist/
+
+# Node (motor_scope/tools/docbuild)
+node_modules/
+_preview.html
+
+# 측정 데이터 (별도 백업). press_server/data 폴더 자체는 유지
+**/data/*
+!**/data/.gitkeep
+**/captures/
+*.npz
+
+# PC별 화면 상태 (viewer.py가 자동 생성)
+motor_scope/settings/viewer_ui.json
+
+# 키/비밀값
+.env
+models.json
+
+# 기타
+*.zip
+*.log
+~$*
+Thumbs.db
+desktop.ini
