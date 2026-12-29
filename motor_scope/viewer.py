@@ -98,7 +98,7 @@ class ModbusLink(QtCore.QObject):
                 if cli is None:
                     cli = ModbusTcpClient(self.host, port=self.port, timeout=1, retries=0)
                 if not cli.connected and not cli.connect():
-                    raise ConnectionError(f"{self.host}:{self.port} 접속 실패 (press.bat 실행 중?)")
+                    raise ConnectionError(f"{self.host}:{self.port} 접속 실패 (프레스 서버 실행 중?)")
                 addr = self.addr
                 while not self._q.empty():
                     wa, v = self._q.queue[0]           # peek: drop only after a successful write
@@ -337,8 +337,11 @@ class Worker(QtCore.QObject):
 
 # ----------------------------------------------------------------- GUI
 class Main(QtWidgets.QMainWindow):
-    def __init__(self, ip, ch, mb=(MB_HOST, MB_PORT, MB_ADDR)):
+    def __init__(self, ip, ch, mb=(MB_HOST, MB_PORT, MB_ADDR), status_bar=None, plot_cls=pg.PlotWidget):
+        """status_bar: given when embedded in app.py -> messages go there, and the side panel has no
+        scroll area of its own (the page scrolls)."""
         super().__init__()
+        self._status_bar = status_bar
         self.ip, self.ch = ip, ch
         self.mb = None              # ModbusLink; mb=None disables the press-server link
         self.thread = self.worker = None
@@ -348,7 +351,7 @@ class Main(QtWidgets.QMainWindow):
         self.resize(1400, 850)
 
         pg.setConfigOptions(antialias=False, background="w", foreground="k")
-        self.p_wave = pg.PlotWidget(title="전류 파형")
+        self.p_wave = plot_cls(title="전류 파형")
         self.p_wave.showGrid(x=True, y=True, alpha=0.3)
         self.p_wave.setLabel("bottom", "time", "s")
         self.c_wave = self.p_wave.plot(pen=pg.mkPen("#1f77b4", width=1))
@@ -356,7 +359,7 @@ class Main(QtWidgets.QMainWindow):
         self.c_wave.setClipToView(True)
         self.p_wave.getViewBox().setAutoVisible(y=True)          # Y auto-fits the visible time window
 
-        self.p_fft = pg.PlotWidget(title="FFT (진폭 스펙트럼)")
+        self.p_fft = plot_cls(title="FFT (진폭 스펙트럼)")
         self.p_fft.showGrid(x=True, y=True, alpha=0.3)
         self.p_fft.setLabel("bottom", "frequency", "Hz")
         self.p_fft.setLogMode(y=True)
@@ -537,7 +540,7 @@ class Main(QtWidgets.QMainWindow):
         lay.addWidget(self.btn_save)
 
         # --- press server Modbus register (shared with press.bat)
-        grp_mb = QtWidgets.QGroupBox("프레스 서버 Modbus (press.bat)")
+        grp_mb = QtWidgets.QGroupBox("프레스 서버 Modbus")
         fm = QtWidgets.QFormLayout(grp_mb)
         hb_srv = QtWidgets.QHBoxLayout()
         self.ed_mb_host = QtWidgets.QLineEdit(mb[0] if mb else MB_HOST)
@@ -553,7 +556,7 @@ class Main(QtWidgets.QMainWindow):
         self.sp_mb_addr.setRange(0, 8)
         self.sp_mb_addr.setValue(mb[2] if mb else MB_ADDR)
         self.sp_mb_addr.setToolTip("0부터 세는 번지 (5번지 = 40006)\n"
-                                   "0번지(초기값 7)·1번지(프레스 트리거)는 press.bat 이 사용 중")
+                                   "0번지(초기값 7)·1번지(프레스 트리거)는 프레스 서버가 사용 중")
         self.sp_mb_addr.valueChanged.connect(self.mb_addr_changed)
         fm.addRow("번지", self.sp_mb_addr)
         self.lbl_mb = QtWidgets.QLabel("-")
@@ -594,12 +597,15 @@ class Main(QtWidgets.QMainWindow):
 
         central = QtWidgets.QSplitter()
         central.addWidget(plots)
-        side_scroll = QtWidgets.QScrollArea()          # side panel scrolls on small screens
-        side_scroll.setWidget(side)
-        side_scroll.setWidgetResizable(True)
-        side_scroll.setFixedWidth(350)
-        side_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
-        central.addWidget(side_scroll)
+        if status_bar is None:
+            side_scroll = QtWidgets.QScrollArea()      # side panel scrolls on small screens
+            side_scroll.setWidget(side)
+            side_scroll.setWidgetResizable(True)
+            side_scroll.setFixedWidth(350)
+            side_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            central.addWidget(side_scroll)
+        else:
+            central.addWidget(side)
         central.setStretchFactor(0, 1)
         # scrolling the side panel over a spin box / combo box must not change its value
         # (2026-12-17: the Modbus address went 5 -> 7 that way and power-on was missed)
@@ -611,6 +617,9 @@ class Main(QtWidgets.QMainWindow):
         self.statusBar().showMessage("정지됨")
         if jd is not None:
             self.reload_judge()
+
+    def statusBar(self):
+        return self._status_bar or super().statusBar()
 
     # ---- OK / NG judgement
     def _set_verdict_style(self, color):
@@ -846,7 +855,8 @@ class Main(QtWidgets.QMainWindow):
         self.worker.status.connect(self.statusBar().showMessage)
         self.worker.state.connect(self.on_auto_state)
         self.worker.aborted.connect(self.on_aborted)
-        self.worker.finished.connect(self.thread.quit)
+        # direct: a queued quit would wait for the GUI thread, which stop(wait=True) is blocking
+        self.worker.finished.connect(self.thread.quit, QtCore.Qt.DirectConnection)
         self.thread.finished.connect(self.on_stopped)
         self.thread.start()
         self.btn_run.setText("■ 정지")
@@ -1036,10 +1046,13 @@ class Main(QtWidgets.QMainWindow):
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
 
-    def closeEvent(self, ev):
+    def shutdown(self):
         self.stop(wait=True)
         if self.mb:
             self.mb.stop()
+
+    def closeEvent(self, ev):
+        self.shutdown()
         ev.accept()
 
 

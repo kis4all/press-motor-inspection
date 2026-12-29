@@ -1,0 +1,10 @@
+# Shared venv for app.py. Keep this file ASCII: pip reads it as cp949 on Korean Windows.
+numpy==2.5.5
+openpyxl==3.1.5
+pymodbus==3.9.1
+pyqtgraph==0.14.0
+pyserial==3.5
+PySide6_Essentials==6.12.1
+
+# only for motor_scope/step1_capture.py and check_auto.py
+matplotlib==3.11.2

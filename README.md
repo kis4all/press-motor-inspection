@@ -1,56 +1,74 @@
 # 프레스 + 모터검사 통합 프로그램
 
-웜샤프트 압입력 모니터링 서버와 모터 전류 파형 검사 뷰어를 한 번에 실행합니다.
+웜샤프트 압입력 모니터링과 모터 전류 파형 검사를 한 프로그램, 한 화면에서 실행합니다.
 
-## 실행 흐름
+## 실행
 
+`run.bat`을 실행합니다. 화면은 위아래로 스크롤합니다.
+
+- 위: 웜샤프트 압입력 목록과 추이 그래프
+- 아래: 모터 전류 파형, FFT, 판정, 설정
+
+마우스 휠은 화면을 스크롤합니다. 그래프 확대/축소는 `Ctrl` + 휠입니다.
+
+| 옵션 | 내용 |
+|---|---|
+| `run.bat --auto` | 모터 자동 검사 모드로 바로 시작 |
+| `run.bat --data-dir 폴더` | 시험용: 측정 데이터를 다른 폴더에 저장 |
+
+오류와 접속 기록은 `logs\app.log`에 남습니다.
+
+## 설치
+
+Windows와 Python 3.13이 필요합니다. 저장소 폴더에서 PowerShell로 실행합니다.
+
+```powershell
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
-start_all.bat → start_all.ps1
-  1) press_server\press.bat        → press_laser_server_v2.py (Modbus TCP 서버)
-  2) 포트 5020이 열릴 때까지 대기 (최대 60초)
-  3) motor_scope\run_viewer.bat    → viewer.py (모터 전류 뷰어, OK/NG 판정)
-  4) 프레스 창을 앞으로, 뷰어 창을 뒤로 배치
-```
-
-이미 실행 중인 프로그램은 다시 실행하지 않고 창 배치만 바꿉니다.
 
 ## 폴더 구성
 
 | 경로 | 내용 |
 |---|---|
-| `press_server\` | 압입력 측정, 엑셀 저장, 레이저 TCP 응답, Modbus 서버 |
-| `motor_scope\` | 오실로스코프 파형 수집과 판정. 판정 기준은 `judge_config.json`, 설명은 `README_판정.txt` |
+| `app.py` | 통합 창 |
+| `press_server\press_core.py` | 압입력 측정, 엑셀 저장, 레이저 TCP 응답, Modbus 서버 (화면 없음) |
+| `press_server\press_panel.py` | 압입력 화면 |
+| `press_server\test_press_core.py` | 장비 없이 하는 시험 |
+| `motor_scope\viewer.py` | 모터 전류 파형 수집, 화면, 자동 검사 |
+| `motor_scope\judge.py` | OK/NG 판정. 기준은 `judge_config.json`, 설명은 `README_판정.txt` |
 | `motor_scope\settings\` | 오실로스코프 원래 설정 백업 |
 | `motor_scope\analysis\` | 저장된 측정 데이터 분석 스크립트 |
 | `motor_scope\tools\rs485_logger\` | 모터 검사기 RS485 수집 프로그램 |
 | `motor_scope\tools\docbuild\` | 매뉴얼 md → docx/pdf 변환 |
 
-## 설치
+### 통합 전 프로그램 (현장 확인이 끝나면 삭제 예정)
 
-Windows와 Python 3.13이 필요합니다. 두 프로그램은 패키지 버전이 달라 가상환경을 따로 씁니다.
-저장소 폴더에서 PowerShell로 실행합니다.
-
-```powershell
-py -3.13 -m venv press_server\.venv
-press_server\.venv\Scripts\python.exe -m pip install -r press_server\requirements.txt
-
-py -3.13 -m venv motor_scope\.venv
-motor_scope\.venv\Scripts\python.exe -m pip install -r motor_scope\requirements.txt
-```
-
-설치 후 `start_all.bat`을 실행합니다. 바탕화면 바로가기는 이 파일을 대상으로 만들고, 아이콘은 `ddmvs-scope-sine.ico`를 지정합니다.
+`start_all.bat`, `start_all.ps1`, `press_server\press.bat`, `press_server\press_laser_server_v2.py`,
+`motor_scope\run_viewer.bat`과 두 폴더의 `requirements.txt`입니다. 폴더별 `.venv`를 따로 씁니다.
+같은 포트를 쓰므로 통합 프로그램과 동시에 실행할 수 없습니다.
 
 ## 장비 연결 설정
 
 | 항목 | 현재 값 | 바꾸는 곳 |
 |---|---|---|
-| 압입력 측정기 시리얼 포트 | COM3, 38400 bps | `press_laser_server_v2.py`의 `SERIAL_PORT_COM6`, `BAUDRATE` |
-| Modbus TCP 서버 | 포트 5020 | `press_laser_server_v2.py`, `start_all.ps1`, `viewer.py` |
-| 레이저 TCP 서버 | 포트 1000 | `press_laser_server_v2.py`의 `TCP_PORT` |
-| 오실로스코프 | 192.168.1.51, 채널 C4 | `run_viewer.bat`에 `--ip`, `--ch` 옵션 |
+| 압입력 측정기 시리얼 포트 | COM3, 38400 bps | `press_core.py`의 `SERIAL_PORT`, `BAUDRATE` |
+| Modbus TCP 서버 | 포트 5020 | `press_core.py`의 `MODBUS_PORT`, `viewer.py`의 `MB_PORT` |
+| 레이저 TCP 서버 | 포트 1000 | `press_core.py`의 `LASER_PORT` |
+| 오실로스코프 | 192.168.1.51, 채널 C4 | `run.bat`에 `--ip`, `--ch` 옵션 |
 
-다른 장비가 접속하려면 Windows 방화벽에서 포트 5020과 1000의 인바운드 연결이 허용되어야 합니다.
+Modbus 번지 (0부터 셈):
+
+| 번지 | 용도 |
+|---|---|
+| 1 | 1을 쓰면 압입력 측정 (프로그램이 0으로 되돌림) |
+| 5 | 모터 전원: 1 = 투입, 2 = 차단 |
+| 6 | 모터 판정 결과: 0 = 검사 중, 1 = OK, 2 = NG, 3 = 중단, 4 = 판정 없음 |
+
+다른 장비가 접속하려면 Windows 방화벽에서 `pythonw.exe`의 인바운드 연결이 허용되어야 합니다.
+장비가 연결된 네트워크가 "공용"으로 바뀌면 접속이 막힐 수 있습니다.
 
 ## 측정 데이터
 
-`press_server\data\`, `motor_scope\data\`, `motor_scope\captures\`에 저장됩니다. Git에는 올라가지 않으므로 따로 백업하세요.
+`press_server\data\`(날짜별 엑셀), `motor_scope\data\`(날짜별 CSV와 파형), `motor_scope\captures\`에 저장됩니다.
+Git에는 올라가지 않으므로 따로 백업하세요.
